@@ -9,7 +9,7 @@ router.get('/', async (req, res) => {
         const Exhibitor = modelFactory.getModel('Exhibitor');
 
         let exhibitor;
-        if (process.env.DB_TYPE === 'mysql') {
+        if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
             exhibitor = await Exhibitor.findByPk(req.user.id);
         } else {
             exhibitor = await Exhibitor.findById(req.user.id);
@@ -23,7 +23,7 @@ router.get('/', async (req, res) => {
         }
 
         // Parse stall details if they exist
-        let stallDetails = exhibitor.stallDetails || {};
+        let stallDetails = exhibitor.stall_details || exhibitor.stallDetails || {};
         if (typeof stallDetails === 'string') {
             try {
                 stallDetails = JSON.parse(stallDetails);
@@ -37,8 +37,8 @@ router.get('/', async (req, res) => {
         let floorPlan = null;
         let boothInFloorPlan = null;
 
-        if (FloorPlan && exhibitor.boothNumber) {
-            if (process.env.DB_TYPE === 'mysql') {
+        if (FloorPlan && (exhibitor.booth_number || exhibitor.boothNumber)) {
+            if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
                 floorPlan = await FloorPlan.findOne({
                     where: { isActive: true }
                 });
@@ -48,7 +48,7 @@ router.get('/', async (req, res) => {
 
             if (floorPlan && floorPlan.booths) {
                 boothInFloorPlan = floorPlan.booths.find(
-                    booth => booth.boothNumber === exhibitor.boothNumber
+                    booth => booth.boothNumber === (exhibitor.booth_number || exhibitor.boothNumber)
                 );
             }
         }
@@ -56,7 +56,7 @@ router.get('/', async (req, res) => {
         res.json({
             success: true,
             data: {
-                boothNumber: exhibitor.boothNumber || '',
+                boothNumber: exhibitor.booth_number || exhibitor.boothNumber || '',
                 stallDetails: {
                     // Basic Info
                     locationDescription: stallDetails.locationDescription || 'Main Hall, Entrance Area',
@@ -106,7 +106,7 @@ router.put('/', async (req, res) => {
         const Exhibitor = modelFactory.getModel('Exhibitor');
 
         let exhibitor;
-        if (process.env.DB_TYPE === 'mysql') {
+        if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
             exhibitor = await Exhibitor.findByPk(req.user.id);
         } else {
             exhibitor = await Exhibitor.findById(req.user.id);
@@ -122,7 +122,7 @@ router.put('/', async (req, res) => {
         const updateData = req.body;
 
         // Get current stall details or initialize empty object
-        let currentStallDetails = exhibitor.stallDetails || {};
+        let currentStallDetails = exhibitor.stall_details || exhibitor.stallDetails || {};
         if (typeof currentStallDetails === 'string') {
             try {
                 currentStallDetails = JSON.parse(currentStallDetails);
@@ -139,11 +139,11 @@ router.put('/', async (req, res) => {
         };
 
         // Update exhibitor
-        if (process.env.DB_TYPE === 'mysql') {
+        if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
             await Exhibitor.update(
                 {
-                    stallDetails: JSON.stringify(updatedStallDetails),
-                    boothNumber: updateData.boothNumber || exhibitor.boothNumber
+                    stall_details: updatedStallDetails,
+                    booth_number: updateData.boothNumber || exhibitor.booth_number || exhibitor.boothNumber
                 },
                 { where: { id: req.user.id } }
             );

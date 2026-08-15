@@ -53,23 +53,24 @@ router.get('/profile', async (req, res) => {
             }
         }
 
-        // Safely parse stallDetails
+        // Safely parse stall_details
         let stallDetails = {};
-        if (exhibitorData.stallDetails) {
-            if (typeof exhibitorData.stallDetails === 'string') {
+        const rawStallDetails = exhibitorData.stall_details || exhibitorData.stallDetails;
+        if (rawStallDetails) {
+            if (typeof rawStallDetails === 'string') {
                 try {
-                    stallDetails = JSON.parse(exhibitorData.stallDetails);
+                    stallDetails = JSON.parse(rawStallDetails);
                 } catch (err) {
                     console.error('❌ JSON parse error for stallDetails:', err.message);
                     stallDetails = {};
                 }
             } else {
-                stallDetails = exhibitorData.stallDetails;
+                stallDetails = rawStallDetails;
             }
         }
 
-        console.log('✅ Retrieved metadata from DB:', metadata);
-        console.log('✅ Logo URL from metadata:', metadata.logoUrl);
+        console.log('%c✅ Retrieved metadata from DB:', 'color: green', metadata);
+        console.log('%c✅ Logo URL from metadata:', 'color: green', metadata.logoUrl);
 
         // Build contact person
         const contactPerson = {
@@ -84,7 +85,7 @@ router.get('/profile', async (req, res) => {
         const exhibition = {
             pavilion: metadata.pavilion || metadata.exhibition?.pavilion || '',
             hall: metadata.hall || metadata.exhibition?.hall || '',
-            standNumber: exhibitorData.boothNumber || metadata.boothNumber || metadata.exhibition?.standNumber || '',
+            standNumber: exhibitorData.booth_number || exhibitorData.boothNumber || metadata.boothNumber || metadata.exhibition?.standNumber || '',
             floorPlanUrl: metadata.floor_plan_url || metadata.exhibition?.floorPlanUrl || ''
         };
 
@@ -132,7 +133,7 @@ router.get('/profile', async (req, res) => {
                 phone: exhibitorData.phone || '',
                 company: exhibitorData.company,
                 sector: sectorArray,
-                boothNumber: exhibitorData.boothNumber || '',
+                boothNumber: exhibitorData.booth_number || exhibitorData.boothNumber || '',
                 website: exhibitorData.website || '',
                 address: exhibitorData.address || '',
                 description: metadata.about || exhibitorData.description || '',
@@ -196,12 +197,7 @@ router.put('/profile', async (req, res) => {
         const modelFactory = require('../models');
         const Exhibitor = modelFactory.getModel('Exhibitor');
 
-        let exhibitor;
-        if (process.env.DB_TYPE === 'mysql') {
-            exhibitor = await Exhibitor.findByPk(req.user.id);
-        } else {
-            exhibitor = await Exhibitor.findById(req.user.id);
-        }
+        const exhibitor = await Exhibitor.findByPk(req.user.id);
 
         if (!exhibitor) {
             return res.status(404).json({
@@ -245,34 +241,35 @@ router.put('/profile', async (req, res) => {
                 }
             }
 
-            // Merge (existing takes precedence for fields not in new, but new overwrites existing)
+            // Merge
             const mergedMetadata = {
                 ...existingMetadata,
                 ...newMetadata
             };
 
-            updateData.metadata = JSON.stringify(mergedMetadata);
+            updateData.metadata = mergedMetadata;
             console.log('✅ Merged metadata:', mergedMetadata);
         } else if (existingMetadata && Object.keys(existingMetadata).length > 0) {
-            // Keep existing metadata if not provided in update
-            updateData.metadata = JSON.stringify(existingMetadata);
+            updateData.metadata = existingMetadata;
         }
 
-        // Handle stallDetails properly - preserve existing and merge
+        // Handle stall_details properly - preserve existing and merge
         let existingStallDetails = {};
-        if (exhibitor.stallDetails) {
+        const rawExistingStallDetails = exhibitor.stall_details || exhibitor.stallDetails;
+        if (rawExistingStallDetails) {
             try {
-                existingStallDetails = typeof exhibitor.stallDetails === 'string'
-                    ? JSON.parse(exhibitor.stallDetails)
-                    : exhibitor.stallDetails;
+                existingStallDetails = typeof rawExistingStallDetails === 'string'
+                    ? JSON.parse(rawExistingStallDetails)
+                    : rawExistingStallDetails;
             } catch (e) {
                 console.error('Error parsing existing stallDetails:', e);
                 existingStallDetails = {};
             }
         }
 
-        if (updateData.stallDetails) {
-            let newStallDetails = updateData.stallDetails;
+        const rawNewStallDetails = updateData.stallDetails || updateData.stall_details;
+        if (rawNewStallDetails) {
+            let newStallDetails = rawNewStallDetails;
             if (typeof newStallDetails === 'string') {
                 try {
                     newStallDetails = JSON.parse(newStallDetails);
@@ -287,10 +284,10 @@ router.put('/profile', async (req, res) => {
                 ...newStallDetails
             };
 
-            updateData.stallDetails = JSON.stringify(mergedStallDetails);
+            updateData.stall_details = mergedStallDetails;
             console.log('✅ Merged stallDetails:', mergedStallDetails);
         } else if (existingStallDetails && Object.keys(existingStallDetails).length > 0) {
-            updateData.stallDetails = JSON.stringify(existingStallDetails);
+            updateData.stall_details = existingStallDetails;
         }
 
         // Handle password update if needed
@@ -299,8 +296,21 @@ router.put('/profile', async (req, res) => {
             updateData.password = await bcrypt.hash(updateData.password, 10);
         }
 
+        // Map camelCase fields to model attributes
+        const mappedData = {};
+        if (updateData.name !== undefined) mappedData.name = updateData.name;
+        if (updateData.phone !== undefined) mappedData.phone = updateData.phone;
+        if (updateData.company !== undefined) mappedData.company = updateData.company;
+        if (updateData.sector !== undefined) mappedData.sector = updateData.sector;
+        if (updateData.boothNumber !== undefined) mappedData.booth_number = updateData.boothNumber;
+        if (updateData.website !== undefined) mappedData.website = updateData.website;
+        if (updateData.address !== undefined) mappedData.address = updateData.address;
+        if (updateData.password !== undefined) mappedData.password = updateData.password;
+        if (updateData.metadata !== undefined) mappedData.metadata = updateData.metadata;
+        if (updateData.stall_details !== undefined) mappedData.stall_details = updateData.stall_details;
+
         // Update exhibitor
-        await exhibitor.update(updateData);
+        await exhibitor.update(mappedData);
 
         // Fetch the updated exhibitor to return
         const updatedExhibitor = await Exhibitor.findByPk(req.user.id);
@@ -320,11 +330,12 @@ router.put('/profile', async (req, res) => {
 
         // Parse stallDetails for response
         let responseStallDetails = {};
-        if (responseData.stallDetails) {
+        const rawResponseStallDetails = responseData.stall_details || responseData.stallDetails;
+        if (rawResponseStallDetails) {
             try {
-                responseStallDetails = typeof responseData.stallDetails === 'string'
-                    ? JSON.parse(responseData.stallDetails)
-                    : responseData.stallDetails;
+                responseStallDetails = typeof rawResponseStallDetails === 'string'
+                    ? JSON.parse(rawResponseStallDetails)
+                    : rawResponseStallDetails;
             } catch (e) {
                 console.error('Error parsing response stallDetails:', e);
             }
@@ -337,7 +348,7 @@ router.put('/profile', async (req, res) => {
             email: responseData.email,
             company: responseData.company,
             phone: responseData.phone,
-            boothNumber: responseData.boothNumber,
+            boothNumber: responseData.booth_number || responseData.boothNumber || '',
             sector: responseData.sector,
             website: responseData.website,
             address: responseData.address,
@@ -346,7 +357,6 @@ router.put('/profile', async (req, res) => {
             updatedAt: responseData.updatedAt,
             metadata: responseMetadata,
             stallDetails: responseStallDetails,
-            // Also include logoUrl at top level for easier access
             logoUrl: responseMetadata.logoUrl || responseData.logoUrl || ''
         };
 
@@ -377,7 +387,7 @@ router.get('/layout', async (req, res) => {
 
         // Get exhibitor
         let exhibitor;
-        if (process.env.DB_TYPE === 'mysql') {
+        if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
             exhibitor = await Exhibitor.findByPk(req.user.id);
         } else {
             exhibitor = await Exhibitor.findById(req.user.id);
@@ -395,9 +405,9 @@ router.get('/layout', async (req, res) => {
         try {
             const FloorPlan = modelFactory.getModel('FloorPlan');
             if (FloorPlan) {
-                if (process.env.DB_TYPE === 'mysql') {
+                if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
                     floorPlan = await FloorPlan.findOne({
-                        where: { isActive: true }
+                        where: { is_active: true }
                     });
                 } else {
                     floorPlan = await FloorPlan.findOne({ isActive: true });
@@ -409,11 +419,11 @@ router.get('/layout', async (req, res) => {
 
         // Parse stall details
         let stallDetails = {};
-        if (exhibitor.stallDetails) {
+        if (exhibitor.stall_details) {
             try {
-                stallDetails = typeof exhibitor.stallDetails === 'string'
-                    ? JSON.parse(exhibitor.stallDetails)
-                    : exhibitor.stallDetails;
+                stallDetails = typeof exhibitor.stall_details === 'string'
+                    ? JSON.parse(exhibitor.stall_details)
+                    : exhibitor.stall_details;
             } catch (e) {
                 console.warn('Failed to parse stallDetails:', e.message);
             }
@@ -437,9 +447,9 @@ router.get('/layout', async (req, res) => {
         try {
             const Requirement = modelFactory.getModel('Requirement');
             if (Requirement) {
-                if (process.env.DB_TYPE === 'mysql') {
+                if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
                     requirements = await Requirement.findAll({
-                        where: { exhibitorId: exhibitor.id },
+                        where: { exhibitor_id: exhibitor.id },
                         order: [['createdAt', 'DESC']],
                         limit: 5
                     });
@@ -455,9 +465,9 @@ router.get('/layout', async (req, res) => {
 
         // Prepare booth details
         let boothDetails = null;
-        if (floorPlan && exhibitor.boothNumber) {
+        if (floorPlan && exhibitor.booth_number) {
             const booths = floorPlan.booths || [];
-            boothDetails = booths.find(booth => booth.boothNumber === exhibitor.boothNumber);
+            boothDetails = booths.find(booth => booth.boothNumber === exhibitor.booth_number);
         }
 
         // Get event details from config or database
@@ -465,7 +475,7 @@ router.get('/layout', async (req, res) => {
         try {
             const Event = modelFactory.getModel('Event');
             if (Event) {
-                if (process.env.DB_TYPE === 'mysql') {
+                if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
                     event = await Event.findOne({
                         where: { isActive: true }
                     });
@@ -495,7 +505,7 @@ router.get('/layout', async (req, res) => {
                     company: exhibitor.company,
                     email: exhibitor.email,
                     phone: exhibitor.phone || '',
-                    boothNumber: exhibitor.boothNumber || '',
+                    boothNumber: exhibitor.booth_number || '',
                     stallDetails: stallDetails,
                     sector: exhibitor.sector || '',
                     website: exhibitor.website || '',
@@ -655,7 +665,7 @@ router.get('/requirements', async (req, res) => {
         let requirements = [];
 
         if (Requirement) {
-            if (process.env.DB_TYPE === 'mysql') {
+            if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
                 requirements = await Requirement.findAll({
                     where: { exhibitorId: req.user.id },
                     order: [['createdAt', 'DESC']]
@@ -844,23 +854,23 @@ router.get('/booth', async (req, res) => {
 
         // Safely parse stallDetails
         let stallDetails = {};
-        if (exhibitor.stallDetails) {
-            if (typeof exhibitor.stallDetails === 'string') {
+        if (exhibitor.stall_details) {
+            if (typeof exhibitor.stall_details === 'string') {
                 try {
-                    stallDetails = JSON.parse(exhibitor.stallDetails);
+                    stallDetails = JSON.parse(exhibitor.stall_details);
                 } catch (err) {
                     console.error('❌ JSON parse error for stallDetails:', err.message);
                     stallDetails = {};
                 }
             } else {
-                stallDetails = exhibitor.stallDetails;
+                stallDetails = exhibitor.stall_details;
             }
         }
 
         res.json({
             success: true,
             data: {
-                boothNumber: exhibitor.boothNumber || '',
+                boothNumber: exhibitor.booth_number || '',
                 stallDetails: stallDetails,
                 size: stallDetails.size || '',
                 type: stallDetails.type || 'standard',

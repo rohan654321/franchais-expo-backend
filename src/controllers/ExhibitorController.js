@@ -325,34 +325,49 @@ class ExhibitorController {
             }
 
             // Parse stallDetails to include all fields
-            let stallDetails = data.stallDetails;
+            let stallDetails = data.stall_details || data.stallDetails;
             if (stallDetails && typeof stallDetails === 'string') {
                 try {
                     stallDetails = JSON.parse(stallDetails);
                 } catch (e) {
                     stallDetails = {};
                 }
+            } else if (!stallDetails) {
+                stallDetails = {};
             }
 
             // Don't show hash
             delete data.password;
-            delete data.resetPasswordToken;
-            delete data.resetPasswordExpires;
+            delete data.reset_password_token;
+            delete data.reset_password_expires;
 
-            // Add original password and parsed stallDetails
-            data.originalPassword = originalPassword;
-            data.stallDetails = stallDetails;
-
-            // Add individual fields for easier access
-            data.boothSize = stallDetails?.size || '';
-            data.boothType = stallDetails?.type || 'standard';
-            data.boothDimensions = stallDetails?.dimensions || '';
-            data.boothNotes = stallDetails?.notes || '';
-            data.boothPrice = stallDetails?.price || '';
+            // Format data properties to camelCase for the frontend
+            const formatted = {
+                id: data.id,
+                name: data.name,
+                email: data.email,
+                phone: data.phone,
+                company: data.company,
+                sector: data.sector,
+                address: data.address,
+                website: data.website,
+                booth: data.booth_number || data.boothNumber,
+                boothNumber: data.booth_number || data.boothNumber,
+                boothSize: stallDetails?.size || '',
+                boothType: stallDetails?.type || 'standard',
+                boothDimensions: stallDetails?.dimensions || '',
+                boothNotes: stallDetails?.notes || '',
+                boothPrice: stallDetails?.price || '',
+                status: data.status === 'approved' ? 'active' : data.status,
+                originalPassword: originalPassword,
+                createdAt: data.createdAt || data.created_at,
+                stallDetails: stallDetails,
+                metadata: data.metadata
+            };
 
             res.json({
                 success: true,
-                data: data
+                data: formatted
             });
         } catch (error) {
             console.error('Get exhibitor error:', error);
@@ -468,117 +483,83 @@ class ExhibitorController {
                 }
             }
 
-            // Use raw SQL to avoid Sequelize issues
-            const sequelize = require('../config/database').getConnection('mysql');
+            // Map camelCase fields to model attributes
+            const mappedData = {};
+            if (updateData.name !== undefined) mappedData.name = updateData.name;
+            if (updateData.email !== undefined) mappedData.email = updateData.email;
+            if (updateData.phone !== undefined) mappedData.phone = updateData.phone;
+            if (updateData.company !== undefined) mappedData.company = updateData.company;
+            if (updateData.sector !== undefined) mappedData.sector = updateData.sector;
+            if (updateData.boothNumber !== undefined) mappedData.booth_number = updateData.boothNumber;
+            if (updateData.website !== undefined) mappedData.website = updateData.website;
+            if (updateData.address !== undefined) mappedData.address = updateData.address;
+            if (updateData.stallDetails !== undefined) mappedData.stall_details = updateData.stallDetails;
+            if (updateData.metadata !== undefined) mappedData.metadata = updateData.metadata;
+            if (updateData.status !== undefined) mappedData.status = updateData.status;
+            if (updateData.password !== undefined) mappedData.password = updateData.password;
 
-            // Build update parts
-            const updates = [];
-            const values = [];
-
-            if (updateData.name !== undefined) {
-                updates.push('name = ?');
-                values.push(updateData.name);
-            }
-            if (updateData.email !== undefined) {
-                updates.push('email = ?');
-                values.push(updateData.email);
-            }
-            if (updateData.phone !== undefined) {
-                updates.push('phone = ?');
-                values.push(updateData.phone);
-            }
-            if (updateData.company !== undefined) {
-                updates.push('company = ?');
-                values.push(updateData.company);
-            }
-            if (updateData.sector !== undefined) {
-                updates.push('sector = ?');
-                values.push(updateData.sector);
-            }
-            if (updateData.boothNumber !== undefined) {
-                updates.push('boothNumber = ?');
-                values.push(updateData.boothNumber);
-            }
-            if (updateData.website !== undefined) {
-                updates.push('website = ?');
-                values.push(updateData.website);
-            }
-            if (updateData.address !== undefined) {
-                updates.push('address = ?');
-                values.push(updateData.address);
-            }
-            if (updateData.stallDetails !== undefined) {
-                updates.push('stallDetails = ?');
-                values.push(JSON.stringify(updateData.stallDetails));
-            }
-            if (updateData.metadata !== undefined) {
-                updates.push('metadata = ?');
-                values.push(JSON.stringify(updateData.metadata));
-            }
-            if (updateData.status !== undefined) {
-                updates.push('status = ?');
-                values.push(updateData.status);
-            }
-            if (updateData.password !== undefined) {
-                // Hash the password before storing
-                const bcrypt = require('bcryptjs');
-                const salt = await bcrypt.genSalt(10);
-                const hashedPassword = await bcrypt.hash(updateData.password, salt);
-                updates.push('password = ?');
-                values.push(hashedPassword);
-            }
-
-            updates.push('updatedAt = ?');
-            values.push(new Date());
-
-            values.push(id); // For WHERE clause
-
-            const query = `UPDATE exhibitors SET ${updates.join(', ')} WHERE id = ?`;
-            console.log('📝 Executing query');
-
-            await sequelize.query(query, {
-                replacements: values
-            });
-
+            console.log('📝 Updating exhibitor via Sequelize model...');
+            await exhibitor.update(mappedData);
             console.log('✅ Update successful');
 
-            // Get updated exhibitor
-            const updatedExhibitor = await Exhibitor.findByPk(id);
-            const response = updatedExhibitor.toJSON();
+            // Format response
+            const data = exhibitor.toJSON();
 
-            // Parse stallDetails to include price in response
-            if (response.stallDetails) {
-                if (typeof response.stallDetails === 'string') {
-                    try {
-                        response.stallDetails = JSON.parse(response.stallDetails);
-                    } catch {
-                        response.stallDetails = {};
-                    }
+            // Get original password from metadata
+            let originalPassword = null;
+            if (data.metadata) {
+                try {
+                    const metadata = typeof data.metadata === 'string'
+                        ? JSON.parse(data.metadata)
+                        : data.metadata;
+                    originalPassword = metadata.originalPassword || null;
+                } catch (e) {
+                    console.warn('Failed to parse metadata for:', data.email);
                 }
             }
 
-            // Parse metadata
-            if (response.metadata) {
-                if (typeof response.metadata === 'string') {
-                    try {
-                        response.metadata = JSON.parse(response.metadata);
-                    } catch {
-                        response.metadata = {};
-                    }
+            // Parse stallDetails to include all fields
+            let stallDetails = data.stall_details || data.stallDetails || {};
+            if (stallDetails && typeof stallDetails === 'string') {
+                try {
+                    stallDetails = JSON.parse(stallDetails);
+                } catch (e) {
+                    stallDetails = {};
                 }
-                response.originalPassword = response.metadata.originalPassword || null;
             }
 
-            // Map "approved" back to "active" for frontend
-            if (response.status === 'approved') {
-                response.status = 'active';
-            }
+            // Don't show hash
+            delete data.password;
+            delete data.reset_password_token;
+            delete data.reset_password_expires;
 
-            delete response.password;
+            // Map data properties to camelCase for the frontend
+            const formatted = {
+                id: data.id,
+                name: data.name,
+                email: data.email,
+                phone: data.phone,
+                company: data.company,
+                sector: data.sector,
+                address: data.address,
+                website: data.website,
+                booth: data.booth_number || data.boothNumber,
+                boothNumber: data.booth_number || data.boothNumber,
+                boothSize: stallDetails?.size || '',
+                boothType: stallDetails?.type || 'standard',
+                boothDimensions: stallDetails?.dimensions || '',
+                boothNotes: stallDetails?.notes || '',
+                boothPrice: stallDetails?.price || '',
+                status: data.status === 'approved' ? 'active' : data.status,
+                originalPassword: originalPassword,
+                createdAt: data.createdAt || data.created_at,
+                stallDetails: stallDetails,
+                metadata: data.metadata
+            };
 
             res.json({
                 success: true,
-                data: response,
+                data: formatted,
                 message: 'Exhibitor updated successfully'
             });
 

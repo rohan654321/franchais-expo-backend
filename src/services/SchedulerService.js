@@ -131,7 +131,7 @@ class SchedulerService {
             const now = new Date();
             let overdueInvoices;
 
-            if (process.env.DB_TYPE === 'mysql') {
+            if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
                 overdueInvoices = await Invoice.findAll({
                     where: {
                         status: 'pending',
@@ -150,7 +150,7 @@ class SchedulerService {
                 if (invoice.exhibitorId) {
                     let exhibitor;
 
-                    if (process.env.DB_TYPE === 'mysql') {
+                    if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
                         exhibitor = await User.findByPk(invoice.exhibitorId);
                     } else {
                         exhibitor = await User.findById(invoice.exhibitorId);
@@ -338,7 +338,7 @@ class SchedulerService {
 
             let pendingPayments;
 
-            if (process.env.DB_TYPE === 'mysql') {
+            if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
                 pendingPayments = await Payment.findAll({
                     where: {
                         status: 'pending',

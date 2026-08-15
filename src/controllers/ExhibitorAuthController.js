@@ -501,36 +501,49 @@ class ExhibitorAuthController {
                 });
             }
 
-            const sequelize = require('../config/database').getConnection('mysql');
-            const hashedPassword = await bcrypt.hash(password, 10);
+            const modelFactory = require('../models');
+            const Exhibitor = modelFactory.getModel('Exhibitor');
 
-            // Direct SQL update to bypass any hooks
-            const query = `
-        UPDATE exhibitors 
-        SET password = ?, 
-            metadata = JSON_SET(
-              COALESCE(metadata, '{}'),
-              '$.originalPassword', ?,
-              '$.fixedAt', NOW(),
-              '$.fixedBy', 'direct-fix'
-            ),
-            updatedAt = NOW()
-        WHERE email = ?
-      `;
-
-            const [result] = await sequelize.query(query, {
-                replacements: [hashedPassword, password, email.toLowerCase().trim()]
+            const exhibitor = await Exhibitor.findOne({
+                where: { email: email.toLowerCase().trim() }
             });
 
-            console.log('✅ Direct fix completed, affected rows:', result.affectedRows);
+            if (!exhibitor) {
+                return res.status(404).json({
+                    success: false,
+                    error: 'Exhibitor not found'
+                });
+            }
+
+            const hashedPassword = await bcrypt.hash(password, 10);
+
+            // Update password and metadata directly
+            let metadata = exhibitor.metadata || {};
+            if (typeof metadata === 'string') {
+                try {
+                    metadata = JSON.parse(metadata);
+                } catch {
+                    metadata = {};
+                }
+            }
+
+            metadata.originalPassword = password;
+            metadata.fixedAt = new Date().toISOString();
+            metadata.fixedBy = 'direct-fix';
+
+            await exhibitor.update({
+                password: hashedPassword,
+                metadata: metadata
+            });
+
+            console.log('✅ Direct fix completed successfully');
 
             res.json({
                 success: true,
-                message: 'Password fixed directly via SQL',
+                message: 'Password fixed directly',
                 data: {
                     email: email,
                     password: password,
-                    affectedRows: result.affectedRows,
                     timestamp: new Date().toISOString()
                 }
             });

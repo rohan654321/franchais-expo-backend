@@ -61,7 +61,7 @@ class RevenueService {
                     startDate = new Date(0);
             }
 
-            if (process.env.DB_TYPE === 'mysql') {
+            if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
                 // Get total revenue from completed payments
                 const totalRevenue = await this.Payment.sum('amount', {
                     where: {
@@ -101,9 +101,14 @@ class RevenueService {
                 });
 
                 // Get monthly trend
+                const isPostgres = process.env.DB_TYPE === 'postgresql';
+                const dateFn = isPostgres 
+                    ? Sequelize.fn('to_char', Sequelize.col('date'), 'YYYY-MM')
+                    : Sequelize.fn('DATE_FORMAT', Sequelize.col('date'), '%Y-%m');
+
                 const monthlyTrend = await this.Payment.findAll({
                     attributes: [
-                        [Sequelize.fn('DATE_FORMAT', Sequelize.col('date'), '%Y-%m'), 'month'],
+                        [dateFn, 'month'],
                         [Sequelize.fn('COUNT', Sequelize.col('id')), 'count'],
                         [Sequelize.fn('SUM', Sequelize.col('amount')), 'total']
                     ],
@@ -111,8 +116,8 @@ class RevenueService {
                         status: 'completed',
                         date: { [Op.between]: [startDate, endDate] }
                     },
-                    group: [Sequelize.fn('DATE_FORMAT', Sequelize.col('date'), '%Y-%m')],
-                    order: [[Sequelize.fn('DATE_FORMAT', Sequelize.col('date'), '%Y-%m'), 'ASC']]
+                    group: [dateFn],
+                    order: [[dateFn, 'ASC']]
                 });
 
                 return {
@@ -207,7 +212,7 @@ class RevenueService {
 
     async getRevenueBySector() {
         try {
-            if (process.env.DB_TYPE === 'mysql') {
+            if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
                 // Join payments with exhibitors to get revenue by sector
                 const revenueBySector = await this.Exhibitor.findAll({
                     attributes: [
@@ -289,18 +294,23 @@ class RevenueService {
             const startDate = new Date();
             startDate.setMonth(startDate.getMonth() - periods);
 
-            if (process.env.DB_TYPE === 'mysql') {
+            if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
+                const isPostgres = process.env.DB_TYPE === 'postgresql';
+                const dateFn = isPostgres 
+                    ? Sequelize.fn('to_char', Sequelize.col('date'), 'YYYY-MM')
+                    : Sequelize.fn('DATE_FORMAT', Sequelize.col('date'), '%Y-%m');
+
                 const monthlyRevenue = await this.Payment.findAll({
                     attributes: [
-                        [Sequelize.fn('DATE_FORMAT', Sequelize.col('date'), '%Y-%m'), 'month'],
+                        [dateFn, 'month'],
                         [Sequelize.fn('SUM', Sequelize.col('amount')), 'revenue']
                     ],
                     where: {
                         status: 'completed',
                         date: { [Op.between]: [startDate, endDate] }
                     },
-                    group: [Sequelize.fn('DATE_FORMAT', Sequelize.col('date'), '%Y-%m')],
-                    order: [[Sequelize.fn('DATE_FORMAT', Sequelize.col('date'), '%Y-%m'), 'ASC']]
+                    group: [dateFn],
+                    order: [[dateFn, 'ASC']]
                 });
 
                 // Calculate growth percentage
@@ -378,7 +388,7 @@ class RevenueService {
 
     async getTopRevenueSources(limit = 5) {
         try {
-            if (process.env.DB_TYPE === 'mysql') {
+            if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
                 const topSources = await this.Payment.findAll({
                     attributes: [
                         'source',
@@ -437,7 +447,7 @@ class RevenueService {
             // Get pending invoices count
             let pendingInvoices = 0;
             try {
-                if (process.env.DB_TYPE === 'mysql') {
+                if (process.env.DB_TYPE === 'mysql' || process.env.DB_TYPE === 'postgresql') {
                     pendingInvoices = await this.Invoice.count({
                         where: { status: 'pending' }
                     });

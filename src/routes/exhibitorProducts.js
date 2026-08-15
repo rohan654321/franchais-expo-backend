@@ -9,7 +9,7 @@ router.get('/:exhibitorId', async (req, res) => {
         const Product = modelFactory.getModel('Product');
 
         const products = await Product.findAll({
-            where: { exhibitorId: req.params.exhibitorId }
+            where: { exhibitor_id: req.params.exhibitorId }
         });
 
         res.json({
@@ -31,7 +31,7 @@ router.get('/', authenticateExhibitor, async (req, res) => {
         const Product = modelFactory.getModel('Product');
 
         const products = await Product.findAll({
-            where: { exhibitorId: req.user.id }
+            where: { exhibitor_id: req.user.id }
         });
 
         res.json({
@@ -53,7 +53,7 @@ router.post('/', authenticateExhibitor, async (req, res) => {
 
         const product = await Product.create({
             ...req.body,
-            exhibitorId: req.user.id
+            exhibitor_id: req.user.id
         });
 
         res.json({
@@ -76,7 +76,7 @@ router.delete('/:id', authenticateExhibitor, async (req, res) => {
         await Product.destroy({
             where: {
                 id: req.params.id,
-                exhibitorId: req.user.id
+                exhibitor_id: req.user.id
             }
         });
 

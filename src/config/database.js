@@ -36,9 +36,7 @@ class Database {
                     },
                     define: {
                         underscored: true,
-                        timestamps: true,
-                        createdAt: 'created_at',
-                        updatedAt: 'updated_at'
+                        timestamps: true
                     }
                 });
             } else {
@@ -67,9 +65,7 @@ class Database {
                         },
                         define: {
                             underscored: true,
-                            timestamps: true,
-                            createdAt: 'created_at',
-                            updatedAt: 'updated_at'
+                            timestamps: true
                         }
                     }
                 );
@@ -95,6 +91,10 @@ class Database {
             throw new Error('Sequelize not initialized. Call connect() first.');
         }
         return this.sequelize;
+    }
+
+    getConnection() {
+        return this.getSequelize();
     }
 
     // ================= STATUS =================

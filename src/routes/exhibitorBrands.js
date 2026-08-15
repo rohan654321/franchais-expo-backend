@@ -50,7 +50,7 @@ router.get('/:exhibitorId', async (req, res) => {
 
         const brands = await Brand.findAll({
             where: {
-                exhibitorId: req.params.exhibitorId,
+                exhibitor_id: req.params.exhibitorId,
                 isPublic: true // Only show public brands
             },
             order: [['name', 'ASC']]
@@ -88,7 +88,7 @@ router.get('/:exhibitorId/:brandId', async (req, res) => {
         const brand = await Brand.findOne({
             where: {
                 id: req.params.brandId,
-                exhibitorId: req.params.exhibitorId,
+                exhibitor_id: req.params.exhibitorId,
                 isPublic: true
             }
         });
@@ -131,7 +131,7 @@ router.get('/', authenticateExhibitor, async (req, res) => {
         const Brand = modelFactory.getModel('Brand');
 
         const brands = await Brand.findAll({
-            where: { exhibitorId: req.user.id },
+            where: { exhibitor_id: req.user.id },
             order: [['name', 'ASC']]
         });
 
@@ -167,7 +167,7 @@ router.get('/brand/:id', authenticateExhibitor, async (req, res) => {
         const brand = await Brand.findOne({
             where: {
                 id: req.params.id,
-                exhibitorId: req.user.id
+                exhibitor_id: req.user.id
             }
         });
 
@@ -217,7 +217,7 @@ router.post('/', authenticateExhibitor, upload.single('logo'), async (req, res) 
         const existingBrand = await Brand.findOne({
             where: {
                 name: name,
-                exhibitorId: req.user.id
+                exhibitor_id: req.user.id
             }
         });
 
@@ -233,7 +233,7 @@ router.post('/', authenticateExhibitor, upload.single('logo'), async (req, res) 
             description,
             website,
             isPublic: isPublic === 'true' || isPublic === true,
-            exhibitorId: req.user.id,
+            exhibitor_id: req.user.id,
             logoFileName: req.file ? req.file.originalname : null,
             logoFileSize: req.file ? req.file.size : null,
             logoFileType: req.file ? req.file.mimetype : null,
@@ -272,7 +272,7 @@ router.put('/:id', authenticateExhibitor, async (req, res) => {
         const brand = await Brand.findOne({
             where: {
                 id: req.params.id,
-                exhibitorId: req.user.id
+                exhibitor_id: req.user.id
             }
         });
 
@@ -290,7 +290,7 @@ router.put('/:id', authenticateExhibitor, async (req, res) => {
             const existingBrand = await Brand.findOne({
                 where: {
                     name: name,
-                    exhibitorId: req.user.id,
+                    exhibitor_id: req.user.id,
                     id: { [require('sequelize').Op.ne]: req.params.id }
                 }
             });
@@ -340,7 +340,7 @@ router.delete('/:id', authenticateExhibitor, async (req, res) => {
         const brand = await Brand.findOne({
             where: {
                 id: req.params.id,
-                exhibitorId: req.user.id
+                exhibitor_id: req.user.id
             }
         });
 
@@ -383,7 +383,7 @@ router.put('/:id/logo', authenticateExhibitor, upload.single('logo'), async (req
         const brand = await Brand.findOne({
             where: {
                 id: req.params.id,
-                exhibitorId: req.user.id
+                exhibitor_id: req.user.id
             }
         });
 

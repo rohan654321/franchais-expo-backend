@@ -2,58 +2,27 @@ const express = require('express');
 const router = express.Router();
 const { authenticateExhibitor } = require('../middleware/auth');
 const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
+const cloudinaryService = require('../services/CloudinaryService');
 
 // ======================================================
-// 📁 Upload Directory (Global & Safe)
+// 📦 Multer Configuration (Memory Storage)
 // ======================================================
-const uploadBaseDir = path.join(process.cwd(), 'uploads');
-const brochureUploadDir = path.join(uploadBaseDir, 'brochures');
-
-// Ensure base upload folder exists
-if (!fs.existsSync(brochureUploadDir)) {
-    fs.mkdirSync(brochureUploadDir, { recursive: true });
-    console.log('📁 Created brochures upload directory:', brochureUploadDir);
-}
-
-// ======================================================
-// 📦 Multer Configuration
-// ======================================================
-const storage = multer.diskStorage({
-    destination: function (req, file, cb) {
-        cb(null, brochureUploadDir);
-    },
-    filename: function (req, file, cb) {
-        const uniqueSuffix =
-            Date.now() + '-' + Math.round(Math.random() * 1e9);
-        const ext = path.extname(file.originalname);
-        cb(null, 'brochure-' + uniqueSuffix + ext);
-    },
-});
+const storage = multer.memoryStorage();
 
 const upload = multer({
     storage,
     limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
     fileFilter: (req, file, cb) => {
-        const allowedTypes =
-            /pdf|doc|docx|ppt|pptx|jpg|jpeg|png/;
-
+        const allowedTypes = /pdf|doc|docx|ppt|pptx|jpg|jpeg|png/;
         const extname = allowedTypes.test(
-            path.extname(file.originalname).toLowerCase()
+            require('path').extname(file.originalname).toLowerCase()
         );
-
-        const mimetype =
-            allowedTypes.test(file.mimetype);
+        const mimetype = allowedTypes.test(file.mimetype);
 
         if (mimetype && extname) {
             cb(null, true);
         } else {
-            cb(
-                new Error(
-                    'Only PDF, Word, PowerPoint, and image files are allowed'
-                )
-            );
+            cb(new Error('Only PDF, Word, PowerPoint, and image files are allowed'));
         }
     },
 });
@@ -67,7 +36,7 @@ router.get('/', authenticateExhibitor, async (req, res) => {
         const Brochure = modelFactory.getModel('Brochure');
 
         const brochures = await Brochure.findAll({
-            where: { exhibitorId: req.user.id },
+            where: { exhibitor_id: req.user.id },
             order: [['createdAt', 'DESC']],
         });
 
@@ -113,27 +82,40 @@ router.post(
                 });
             }
 
-            const baseUrl = `${req.protocol}://${req.get('host')}`;
-            const filePath = `/uploads/brochures/${req.file.filename}`;
-            const fileUrl = `${baseUrl}${filePath}`;
+            // Determine Cloudinary resource type
+            let resourceType = 'image';
+            if (req.file.mimetype === 'application/pdf') {
+                resourceType = 'raw';
+            } else if (!req.file.mimetype.startsWith('image/')) {
+                resourceType = 'raw';
+            }
+
+            // Upload to Cloudinary
+            console.log(`☁️ Uploading brochure to Cloudinary, mimetype: ${req.file.mimetype}, type: ${resourceType}`);
+            const uploadResult = await cloudinaryService.uploadFile(
+                req.file.buffer,
+                {
+                    folder: 'exhibitor-brochures',
+                    resource_type: resourceType
+                }
+            );
+
+            const sizeInMb = (req.file.size / (1024 * 1024)).toFixed(2);
+            const sizeString = parseFloat(sizeInMb) > 0.1 ? `${sizeInMb} MB` : `${(req.file.size / 1024).toFixed(1)} KB`;
 
             const brochure = await Brochure.create({
                 name: title,
                 description: description || '',
-                isPublic:
-                    isPublic === 'true' || isPublic === true,
-                exhibitorId: req.user.id,
-
-                fileName: req.file.originalname,
-                fileSize: req.file.size,
-                fileType: req.file.mimetype,
-                filePath: filePath,
-                fileUrl: fileUrl,
+                isPublic: isPublic === 'true' || isPublic === true,
+                exhibitor_id: req.user.id,
+                file_size: sizeString,
+                file_url: uploadResult.url,
+                public_id: uploadResult.publicId
             });
 
             res.json({
                 success: true,
-                message: 'Brochure uploaded successfully',
+                message: 'Brochure uploaded successfully to Cloudinary',
                 data: brochure,
             });
         } catch (error) {
@@ -157,7 +139,7 @@ router.delete('/:id', authenticateExhibitor, async (req, res) => {
         const brochure = await Brochure.findOne({
             where: {
                 id: req.params.id,
-                exhibitorId: req.user.id,
+                exhibitor_id: req.user.id,
             },
         });
 
@@ -168,13 +150,17 @@ router.delete('/:id', authenticateExhibitor, async (req, res) => {
             });
         }
 
-        // Remove file from disk
-        if (brochure.filePath) {
-            const fullPath = path.join(process.cwd(), brochure.filePath);
-
-            if (fs.existsSync(fullPath)) {
-                fs.unlinkSync(fullPath);
-                console.log('🗑 Deleted file:', fullPath);
+        // Delete from Cloudinary if public_id exists
+        if (brochure.public_id) {
+            try {
+                // If it's a PDF or not an image type, it was uploaded as raw resource type
+                const isPdf = brochure.file_url && brochure.file_url.toLowerCase().endsWith('.pdf');
+                const resourceType = isPdf ? 'raw' : 'image';
+                
+                console.log(`☁️ Deleting from Cloudinary: ${brochure.public_id}, type: ${resourceType}`);
+                await cloudinaryService.deleteFile(brochure.public_id, resourceType);
+            } catch (clError) {
+                console.warn('⚠️ Cloudinary file delete warning:', clError.message);
             }
         }
 
